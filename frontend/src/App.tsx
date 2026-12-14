@@ -1,6 +1,21 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 
+import { FinanceAccountDetail } from "./features/finance/FinanceAccountDetail";
+import { FinanceAccounts } from "./features/finance/FinanceAccounts";
+import { FinanceLayout } from "./features/finance/FinanceLayout";
+import { FinanceOverview } from "./features/finance/FinanceOverview";
+import { FinanceTransactions } from "./features/finance/FinanceTransactions";
+import { financeQueryKeys } from "./features/finance/financeApi";
 import { UserAgentLab } from "./features/user-agent/UserAgentLab";
 import { apiFetch } from "./lib/api";
 
@@ -24,6 +39,7 @@ type ApiError = {
 };
 
 export function App() {
+  const queryClient = useQueryClient();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +50,10 @@ export function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [message, setMessage] = useState("");
 
-  const passwordValid = useMemo(() => validatePassword(password), [password]);
+  const passwordValid = useMemo(
+    () => mode === "login" || validatePassword(password),
+    [mode, password],
+  );
   const emailValid = useMemo(() => validateEmail(email), [email]);
 
   useEffect(() => {
@@ -75,8 +94,8 @@ export function App() {
       setMessage("メールアドレスの形式で入力してください。");
       return;
     }
-    if (!passwordValid) {
-      setMessage("パスワードは8文字以上、英字、数字、大文字英字を含めてください。");
+    if (mode === "register" && !passwordValid) {
+      setMessage("パスワードは8文字以上72バイト以内で、英字、数字、大文字英字を含めてください。");
       return;
     }
 
@@ -95,6 +114,8 @@ export function App() {
       setUser(payload.user);
       setPassword("");
       await loadDashboard();
+    } catch {
+      setMessage("認証に失敗しました。通信状態を確認して、もう一度お試しください。");
     } finally {
       setIsSubmitting(false);
     }
@@ -102,11 +123,34 @@ export function App() {
 
   async function handleLogout() {
     setMessage("");
-    await apiFetch("/api/auth/logout", { method: "POST" });
+    let logoutFailureMessage = "";
+    try {
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok && response.status !== 401) {
+        logoutFailureMessage = "サーバーでログアウトできたか確認できませんでした。通信状態を確認して再度お試しください。";
+      }
+    } catch {
+      logoutFailureMessage = "サーバーでログアウトできたか確認できませんでした。通信状態を確認して再度お試しください。";
+    } finally {
+      // logoutの成否にかかわらず、clientのsessionと機微なFinance cacheを破棄する。
+      clearSessionState();
+    }
+    if (logoutFailureMessage) setMessage(logoutFailureMessage);
+  }
+
+  const clearSessionState = useCallback(() => {
+    // signalを消費するFinance queryを中断してから、prefix単位で機微cacheを即時破棄する。
+    void queryClient.cancelQueries(
+      { queryKey: financeQueryKeys.all },
+      { silent: true },
+    );
+    queryClient.removeQueries({ queryKey: financeQueryKeys.all });
+    setMode("login");
+    setMessage("");
     setUser(null);
     setCards([]);
     setPassword("");
-  }
+  }, [queryClient]);
 
   if (isLoading) {
     return (
@@ -176,13 +220,18 @@ export function App() {
               />
             </label>
 
-            <ul className="password-rules" aria-label="Password requirements">
-              <li className={password.length >= 8 ? "valid" : ""}>8文字以上</li>
-              <li className={/[A-Za-z]/.test(password) && /\d/.test(password) ? "valid" : ""}>
-                英字と数字を含む
-              </li>
-              <li className={/[A-Z]/.test(password) ? "valid" : ""}>大文字英字を含む</li>
-            </ul>
+            {mode === "register" && (
+              <ul className="password-rules" aria-label="Password requirements">
+                <li className={Array.from(password).length >= 8 ? "valid" : ""}>8文字以上</li>
+                <li className={new TextEncoder().encode(password).length <= 72 ? "valid" : ""}>
+                  bcrypt上限の72バイト以内
+                </li>
+                <li className={/[A-Za-z]/.test(password) && /\d/.test(password) ? "valid" : ""}>
+                  英字と数字を含む
+                </li>
+                <li className={/[A-Z]/.test(password) ? "valid" : ""}>大文字英字を含む</li>
+              </ul>
+            )}
 
             {message && <p className="form-message">{message}</p>}
 
@@ -196,9 +245,80 @@ export function App() {
   }
 
   return (
-    <main className={`app-shell${isSidebarOpen ? "" : " sidebar-closed"}`}>
+    <>
       <ScrollToHash />
+      <Routes>
+        <Route
+          element={
+            <DevLabLayout
+              isSidebarOpen={isSidebarOpen}
+              onSidebarToggle={() => setIsSidebarOpen((current) => !current)}
+            />
+          }
+        >
+          <Route
+            path="/"
+            element={<OverviewPage cards={cards} onLogout={handleLogout} user={user} />}
+          />
+          <Route
+            path="/user-agent-lab"
+            element={<UserAgentLabPage onLogout={handleLogout} />}
+          />
+        </Route>
+        <Route element={<FinanceLayout />} path="/finance-lab">
+          <Route
+            index
+            element={
+              <FinanceOverview
+                onLogout={handleLogout}
+                onSessionExpired={clearSessionState}
+                user={{ email: user.email, name: user.name }}
+              />
+            }
+          />
+          <Route
+            path="accounts"
+            element={
+              <FinanceAccounts
+                onLogout={handleLogout}
+                onSessionExpired={clearSessionState}
+              />
+            }
+          />
+          <Route
+            path="accounts/:accountId"
+            element={
+              <FinanceAccountDetail
+                onLogout={handleLogout}
+                onSessionExpired={clearSessionState}
+              />
+            }
+          />
+          <Route
+            path="transactions"
+            element={
+              <FinanceTransactions
+                onLogout={handleLogout}
+                onSessionExpired={clearSessionState}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate replace to="/finance-lab" />} />
+        </Route>
+        <Route path="*" element={<Navigate replace to="/" />} />
+      </Routes>
+    </>
+  );
+}
 
+type DevLabLayoutProps = {
+  isSidebarOpen: boolean;
+  onSidebarToggle: () => void;
+};
+
+function DevLabLayout({ isSidebarOpen, onSidebarToggle }: DevLabLayoutProps) {
+  return (
+    <main className={`app-shell${isSidebarOpen ? "" : " sidebar-closed"}`}>
       <button
         aria-controls="primary-sidebar"
         aria-expanded={isSidebarOpen}
@@ -206,20 +326,9 @@ export function App() {
         className="sidebar-toggle"
         title={isSidebarOpen ? "サイドバーを閉じる" : "サイドバーを開く"}
         type="button"
-        onClick={() => setIsSidebarOpen((current) => !current)}
+        onClick={onSidebarToggle}
       >
-        <svg aria-hidden="true" fill="none" focusable="false" viewBox="0 0 24 24">
-          <rect
-            height="16"
-            rx="3"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            width="17"
-            x="3.5"
-            y="4"
-          />
-          <path d="M9 4.5v15" stroke="currentColor" strokeWidth="1.8" />
-        </svg>
+        <SidebarIcon />
       </button>
 
       <aside
@@ -243,23 +352,33 @@ export function App() {
           <NavLink className={navItemClassName} to="/user-agent-lab">
             User-Agent Lab
           </NavLink>
+          <NavLink className={navItemClassName} to="/finance-lab">
+            Finance Dashboard
+          </NavLink>
         </nav>
       </aside>
 
       <section className="workspace">
-        <Routes>
-          <Route
-            path="/"
-            element={<OverviewPage cards={cards} onLogout={handleLogout} user={user} />}
-          />
-          <Route
-            path="/user-agent-lab"
-            element={<UserAgentLabPage onLogout={handleLogout} />}
-          />
-          <Route path="*" element={<Navigate replace to="/" />} />
-        </Routes>
+        <Outlet />
       </section>
     </main>
+  );
+}
+
+function SidebarIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" focusable="false" viewBox="0 0 24 24">
+      <rect
+        height="16"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        width="17"
+        x="3.5"
+        y="4"
+      />
+      <path d="M9 4.5v15" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
   );
 }
 
@@ -295,7 +414,7 @@ function OverviewPage({ cards, onLogout, user }: OverviewPageProps) {
         <article className="panel" id="session">
           <div className="panel-header">
             <h3>Session</h3>
-            <span>scs</span>
+            <span>Laravel Go</span>
           </div>
           <div className="profile-row">
             <span>{user.name.slice(0, 1).toUpperCase()}</span>
@@ -312,7 +431,7 @@ function OverviewPage({ cards, onLogout, user }: OverviewPageProps) {
             <span>auth</span>
           </div>
           <ol className="task-list">
-            <li>CSRF token の導入方針を決める</li>
+            <li>セッションの有効期限を運用に合わせて見直す</li>
             <li>ECS Fargate + Redis の構成を設計する</li>
             <li>ログイン監査ログの要否を決める</li>
           </ol>
@@ -368,5 +487,9 @@ function validateEmail(value: string) {
 }
 
 function validatePassword(value: string) {
-  return value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value) && /[A-Z]/.test(value);
+  return Array.from(value).length >= 8
+    && new TextEncoder().encode(value).length <= 72
+    && /[A-Za-z]/.test(value)
+    && /\d/.test(value)
+    && /[A-Z]/.test(value);
 }

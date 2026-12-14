@@ -123,7 +123,7 @@ const file_grpclab_v1_greeting_proto_rawDesc = "" +
 	"\rHelloResponse\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage2O\n" +
 	"\x0fGreetingService\x12<\n" +
-	"\x05Hello\x12\x18.grpclab.v1.HelloRequest\x1a\x19.grpclab.v1.HelloResponseB%Z#devlab-board/backend/gen/grpclab/v1b\x06proto3"
+	"\x05Hello\x12\x18.grpclab.v1.HelloRequest\x1a\x19.grpclab.v1.HelloResponseB\x14Z\x12app/gen/grpclab/v1b\x06proto3"
 
 var (
 	file_grpclab_v1_greeting_proto_rawDescOnce sync.Once

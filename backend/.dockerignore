@@ -1,0 +1,11 @@
+.env*
+.git
+bin
+tmp
+coverage*
+*.log
+.DS_Store
+app
+app.exe
+storage
+node_modules

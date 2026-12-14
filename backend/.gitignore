@@ -1,0 +1,24 @@
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.vite
+/.vscode
+/.zed
+/app
+/app.exe
+/bootstrap/ssr
+/node_modules
+/public/build
+/public/hot
+/storage/framework/air
+/storage/framework/air-queue
+Thumbs.db
+
+# Track only the application storage layout.
+!/storage/logs/

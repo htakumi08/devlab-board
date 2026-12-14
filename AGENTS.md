@@ -7,7 +7,7 @@
 予定している技術スタック:
 
 - フロントエンド: Vite + React + TypeScript
-- バックエンド: Go HTTP API
+- バックエンド: Laravel Go HTTP API + gRPC
 - ローカル開発: Docker Compose
 - インフラ: Terraform + AWS
 - AWS 構成比較: EC2 Auto Scaling、Serverless、ECS Fargate
@@ -38,7 +38,7 @@ DB 方針は PostgreSQL を正とします。ローカル開発の `docker-compo
 
 ## 想定構成
 
-- `backend/`: Go HTTP API
+- `backend/`: Laravel Go HTTP API + gRPC
 - `frontend/`: Vite + React + TypeScript app
 - `infra/`: Terraform modules and environment definitions
 - `docs/`: application design、DB design、architecture、runbooks、implementation notes
@@ -47,10 +47,10 @@ DB 方針は PostgreSQL を正とします。ローカル開発の `docker-compo
 
 ## バックエンド制約
 
-- 現段階では Go 標準ライブラリ中心で進める。
-- `cmd/` は起動責務に寄せ、handler、use case、DB、外部連携は必要になった時点で `internal/` に分ける。
+- Laravel Go 公式のアプリケーションテンプレートを基準にする。
+- 起動は `main.go`、登録は `bootstrap/app.go`、ルートは `routes/`、HTTP 入出力は `handlers/`、CLI は `commands/` に置く。
 - endpoint を増やすときは request、response、status code、error shape を小さく定義する。
-- DB、logging、S3、queue などの基盤処理は、直接 handler に散らさず `internal/platform/` などへ寄せる。
+- モデルは `models/`、依存の組み立ては `services/`、マイグレーションは `database/migrations/` に置く。Finance の業務処理と SQL は `finance/` に集める。
 - secrets、raw credentials、不要な個人情報、sensitive request payload を log に出さない。
 
 ## フロントエンド制約

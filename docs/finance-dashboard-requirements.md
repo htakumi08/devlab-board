@@ -1,7 +1,7 @@
 ---
 title: Finance Dashboard 要件定義書
 status: draft
-last_updated: 2026-08-11
+last_updated: 2026-12-15
 audience: devlab-board の開発者、設計者、インフラ検証担当者
 ---
 
@@ -112,13 +112,13 @@ API、DB、AWS サービスの名称は、本書では責務と境界を共有�
 現行アプリで確認できる事実は次のとおり。
 
 - ログイン済みユーザー向けの共通サイドバーがある。
-- React Router で `/` と `/user-agent-lab` を切り替える。
+- React Router で `/`、`/user-agent-lab`、`/finance-lab` 配下を切り替える。
 - 未定義 URL は `/` へ戻す。
-- Go API は `net/http` を中心に構成されている。
+- Go API はLaravel Goのルーティング、モデル、認証を使用する。
 - `/api/*` は原則として既存セッション認証を必要とする。
 - ユーザーは PostgreSQL、セッションは PostgreSQL または Redis に保存できる。
 - API error は `error.code` と `error.message` を持つ共通形がある。
-- PostgreSQL の `users`、`sessions` は起動時 DDL で作られる。
+- PostgreSQL の `users`、`laravel_sessions` は起動時 DDL で作られる。
 - Terraform は EC2 Auto Scaling 構成を中心にした骨格であり、実リソースはまだ未実装である。
 - ECS Fargate の学習用 runbook と、本番候補との差分が文書化されている。
 
@@ -556,14 +556,14 @@ Finance Dashboard だけが使用するテーブルには、必ず `finance_` �
 | 利用範囲 | 命名規則 | 例 |
 | --- | --- | --- |
 | Finance Dashboard 専用 | `finance_<複数形の対象名>` | `finance_accounts`、`finance_transactions` |
-| DevLab Board と Finance Dashboard の共有 | 機能プレフィックスなし | `users`、`sessions` |
+| DevLab Board と Finance Dashboard の共有 | 機能プレフィックスなし | `users`、`laravel_sessions` |
 | 他のlab・機能専用 | その機能で定めた明示的なプレフィックス | Finance用の `finance_` は付けない |
 
 補足ルール:
 
 - `financial_`、`fin_`、`*_finance` 等を混在させず、新規Finance専用テーブルは `finance_` に統一する。
 - 共有テーブルを参照する場合、Finance専用テーブル側に `user_id` 等の外部キーを持たせる。Finance用ユーザーを別管理する明確な要件がない限り、`finance_users` は作成せず、共有 `users` を参照する。
-- `users` や `sessions` が将来Finance専用になった場合、またはFinance固有のプロフィールを分離する場合は、用途を再確認して `finance_user_profiles` 等を追加する。
+- `users` や `laravel_sessions` が将来Finance専用になった場合、またはFinance固有のプロフィールを分離する場合は、用途を再確認して `finance_user_profiles` 等を追加する。
 - 当初Finance専用だったテーブルを全体共有へ昇格する場合は、単純なrenameではなく、参照元、権限、migration、rollbackを設計してから無印の共有名へ移す。
 - table、constraint、index、migration file、repository名で同じdomain用語を使う。物理名の最終一覧はDB設計書で確定する。
 
@@ -689,7 +689,7 @@ sort
 ### 10.2 Response 方針
 
 - API response type は frontend の画面ごとに重複定義せず、Finance API boundary へ集約する。
-- 金額は `amountMinor` と `currency` を返す。
+- 金額はminor unit整数を表す10進文字列の `amountMinor` と `currency` を返し、JSON numberへ変換しない。
 - 日時は ISO 8601 とし、timezone の意味を定義する。
 - 残高・集計には `asOf` または `lastSyncedAt` を含める。
 - 一覧は cursor pagination を優先し、`nextCursor` を返す。
@@ -730,7 +730,7 @@ status code 候補:
 
 ### 10.4 Backend 境界
 
-Finance 機能は、規模を考慮して `internal/finance` 等の機能境界へ分ける案を推奨する。
+Finance 機能は、規模を考慮して `finance` 等の機能境界へ分ける案を推奨する。
 
 ```text
 HTTP handler
@@ -856,7 +856,7 @@ frontend、API、DB、provider の待ち時間は分けて観測する。
 - 既存 server-side session を継続する。
 - Cookie は本番で `HttpOnly`、`Secure`、適切な `SameSite`、domain、path を明示する。
 - login 時の session token renewal を維持する。
-- state-changing API の追加前に CSRF token または厳格な Origin 検証を導入する。
+- SPAの更新時はLaravel CSRFトークンを送信し、Originを検証する。
 - session token を local storage に保存しない。
 - same-origin 配信を優先し、CORS 対象を最小化する。
 
@@ -1181,20 +1181,52 @@ Infrastructure:
 - account card、mask、status。
 - account detail と口座別取引。
 - 他ユーザー account の拒否 test。
+- Account Detailの取引previewは最大5件とし、全履歴・filter・cursor paginationはSlice 3へ分離する。
+- 金融機関別groupingは、`finance_connections` とprovider接続情報を導入するSlice 5へ分離する。
 
 ### Slice 3: 取引履歴
 
+#### Slice 3A: 取引履歴基本版
+
 - `GET /api/finance/transactions`。
-- filter、sort、cursor pagination。
-- URL query と server state。
-- DB index と query plan。
+- 自分の全取引を新しい順で表示。
+- 既定25件、最大100件のcursor pagination。
+- pagination cursorのURL query同期とTanStack Queryのserver state。
+- 既存DB indexと実query planの確認。
+
+#### Slice 3B: 取引履歴filter・sort
+
+- `account_id`、`date_from`、`date_to`、`category`、`direction`、`status` の単一選択filter。
+- 日付はtimezone設定を導入するまでUTC暦日として扱う。
+- `sort=newest|oldest`。未指定は新しい順。
+- filter、sort、paginationのURL query同期。
+- filter・sort変更時はcursorを削除し、pagination時は全条件を維持する。
+- DB category masterを選択肢の正とする。
+- keyword検索は検索対象とindexが未確定で優先度Couldのため、Slice 3Bの対象外とする。
+
+#### 読み取りMVP完了作業
+
+- 既存local userを対象に、決定的IDを使うsynthetic seed / cleanupを用意する。
+- synthetic dataは2口座以上、25件超、全direction・status・category、複数期間、nullable値を含める。
+- Overview、Accounts、Account Detail、Transactions、filter、sort、pagination、logoutを共通smoke testで確認する。
+- MVP受け入れ条件を自動test、browser確認、manual確認へ対応付ける。
 
 ### Slice 4: 支出集計
 
+#### Slice 4A: 支出集計API
+
 - category master / mapping。
-- 期間集計。
+- 必須UTC期間の確定支出集計。
+- 通貨分離と集計元データの `asOf`。
+- ownership、status、期間境界の統合test。
+
+#### Slice 4B: 支出集計UI
+
+- 期間選択。
 - chart と数値代替。
-- timezone、currency、asOf。
+- loading、empty、error、mobile表示。
+
+ユーザーtimezone対応は設定の正が未実装のため初版ではUTCを明示し、後続変更へ分ける。集計query用indexは実行計画で必要性を確認してから別変更として追加する。
 
 ### Slice 5: Sandbox 金融機関接続
 
@@ -1316,7 +1348,7 @@ MVP 対象外:
 3. DB 設計
    - ER、DDL、constraint、index、migration、retention。
 4. アプリケーションアーキテクチャ ADR
-   - route layout、`internal/finance`、repository、provider、queue。
+   - route layout、`finance`、repository、provider、queue。
 5. Security design / threat model
    - session、CSRF、ownership、Webhook、secret、audit。
 6. AWS リファレンス構成
@@ -1385,7 +1417,7 @@ MVP 対象外:
 38. TanStack Query を Slice 1 から導入するか、最初は既存方式で始めるか。
 39. chart library を導入するか、最初は HTML / CSS の数値表示にするか。
 40. external provider interface を先に作るか、sandbox 連携時に追加するか。
-41. Finance backend を最初から `internal/finance` へ分ける推奨案でよいか。
+41. Finance backend を最初から `finance` へ分ける推奨案でよいか。
 42. Terraform / AWS Provider の標準 version をどこへ揃えるか。
 
 ## 21. 参照資料
@@ -1435,3 +1467,8 @@ Repository 内の参照資料:
 | 2026-08-11 | 参考動画、公式実装、現行アプリ、AWS 構成を調査し、初版草案を作成 |
 | 2026-08-11 | Finance専用テーブルの `finance_` プレフィックス規則と共有テーブルの例外を追加 |
 | 2026-08-11 | Gitブランチ戦略に合わせ、AWS比較実験branchとTerraform stateの分離方針を更新 |
+| 2026-08-11 | Slice 2の口座詳細previewと金融機関groupingの実装境界を確定 |
+| 2026-08-11 | Slice 3を取引履歴基本版3Aとfilter・sort版3Bへ分割 |
+| 2026-08-11 | Slice 3Bのquery・UTC日付・cursor契約と、synthetic seed・MVP smokeの完了作業を確定 |
+| 2026-09-24 | Slice 4を支出集計APIとUIへ分割し、初版のUTC期間・通貨・asOf境界を確定 |
+| 2026-12-15 | Laravel Goとセッションの移行を反映 |

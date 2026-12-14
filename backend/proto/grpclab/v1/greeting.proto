@@ -2,7 +2,7 @@
 syntax = "proto3";
 
 // 生成されるGoパッケージのimport path
-option go_package = "devlab-board/backend/gen/grpclab/v1";
+option go_package = "app/gen/grpclab/v1";
 
 
 package grpclab.v1;

@@ -36,6 +36,10 @@ User-Agent Lab では、`navigator.userAgent` と Go が受け取った HTTP `Us
 
 Vite の開発サーバーでは直接 URL を開ける。S3 + CloudFront 配信では、`/user-agent-lab` などへの直接アクセスを `index.html` へ戻す SPA fallback が必要になる。
 
+### 3.2 現在の実装
+
+バックエンドは[Laravel Go](adr/laravel-go-backend.md)を使用する。Reactからは[セッション認証API](implements/login-auth-foundation.md)を呼び出す。Financeは `/finance-lab`、`/finance-lab/accounts`、`/finance-lab/accounts/:accountId`、`/finance-lab/transactions` の4画面を提供する。[支出集計](api/finance-spending-summary.md)はAPIまで実装済み。
+
 ## 4. 実験機能の候補
 
 - API 疎通確認パネル
@@ -44,7 +48,6 @@ Vite の開発サーバーでは直接 URL を開ける。S3 + CloudFront 配信
 - ファイルアップロード検証
 - 非同期ジョブ検証
 - CloudWatch logs / metrics 確認
-- 認証とセッション検証
 
 ## 5. AWS 構成比較
 

@@ -1,11 +1,13 @@
 ---
 title: AWSコンソールでdevlab-boardをECS Fargateへデプロイする最小構成ハンズオン
 status: draft
-last_updated: 2026-07-27
+last_updated: 2026-12-15
 audience: AWSコンソールからECS FargateへWebアプリを初めてデプロイする開発者
 ---
 
 # AWSコンソールでdevlab-boardをECS Fargateへデプロイする最小構成ハンズオン
+
+> **旧版向けの手順**。この手順のHTTP公開とTask定義はLaravel Go移行前のもの。現行版ではそのまま起動できない。HTTPS、`APP_URL`、`FRONTEND_ORIGIN`、`SESSION_COOKIE_SECURE=true`、Secrets Managerからの `APP_KEY` 注入が必要。現行の[配信条件](../adr/laravel-go-backend.md)を参照する。
 
 ## 目次
 
@@ -201,7 +203,7 @@ AWS Budgetsは通知機能であり、利用を強制停止する機能ではな
 - `DATABASE_URL`をTask Definitionの平文Environment variablesへ入力しない
 - `.env`、AWS credentials、secret ARN以外のsecret値をGitへcommitしない
 - 実在する個人メールアドレスや普段使うpasswordをテストに使わない
-- このアプリはCSRF対策が未導入の学習段階であるため、第三者へ一般公開しない
+- この旧版の学習用HTTP構成を第三者へ一般公開しない
 - HTTPで確認するため`SESSION_COOKIE_SECURE=false`を使うが、本番では許容しない
 
 ## 6. 事前準備

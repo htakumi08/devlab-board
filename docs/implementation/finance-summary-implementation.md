@@ -15,7 +15,7 @@ Finance DashboardのSlice 1を、画面入口だけでなくPostgreSQLの現在�
 
 - DBMLをschema設計の正とし、Finance専用テーブルを `finance_` プレフィックスへ統一した
 - 既存の起動時DDLを、checksum付き番号migrationへ移行した
-- `internal/finance` にuse caseとPostgreSQL repositoryを分離した
+- `finance` にuse caseとPostgreSQL repositoryを分離した
 - repositoryの全queryをsession由来の内部 `user_id` で制限した
 - 取引の `user_id` と口座所有者は複合外部キーでも一致を強制した
 - 金額はminor unit整数を表す10進文字列、残高は通貨別に返し、異なる通貨を加算しない
@@ -30,13 +30,13 @@ Finance DashboardのSlice 1を、画面入口だけでなくPostgreSQLの現在�
 - `docs/db-design.dbml`
 - `docs/db-design.md`
 - `docs/api/finance-summary.md`
-- `backend/internal/platform/postgres/migrate.go`
-- `backend/internal/platform/postgres/migrations/0001_auth_foundation.sql`
-- `backend/internal/platform/postgres/migrations/0002_finance_summary.sql`
-- `backend/internal/platform/postgres/migrations/0003_finance_recent_transaction_index.sql`
-- `backend/internal/finance/summary.go`
-- `backend/internal/finance/postgres_repository.go`
-- `backend/internal/app/app.go`
+- `backend/database/migrations/migrations.go`
+- `backend/database/migrations/sql/0001_auth_foundation.sql`
+- `backend/database/migrations/sql/0002_finance_summary.sql`
+- `backend/database/migrations/sql/0003_finance_recent_transaction_index.sql`
+- `backend/finance/summary.go`
+- `backend/finance/postgres_repository.go`
+- `backend/routes/api.go`
 - `frontend/src/features/finance/financeApi.ts`
 - `frontend/src/features/finance/FinanceOverview.tsx`
 

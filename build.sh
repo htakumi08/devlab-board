@@ -185,8 +185,8 @@ if [ "$DRY_RUN" = true ]; then
   fi
 
   if [ "$SELECT_DB" = true ]; then
-    echo "  - remove db container, postgres:18-alpine image, and postgres18-data volume"
-    echo "  - pull and start db"
+    echo "  - remove db container, devlab-board-postgres18:latest image, and postgres18-data volume"
+    echo "  - rebuild and start db"
   fi
 
   if [ "$SELECT_FRONTEND" = true ] &&
@@ -241,7 +241,7 @@ service_image_ids() {
   done
 
   if [ "$service" = "db" ]; then
-    canonical_image_id postgres:18-alpine
+    canonical_image_id devlab-board-postgres18:latest
   fi
 }
 
@@ -366,10 +366,10 @@ fi
 
 echo
 
-# DBは配布imageをpullし、frontend/backendはDockerfileから再ビルドする。
+# 選択したサービスをそれぞれのDockerfileから再ビルドする。
 if [ "$SELECT_DB" = true ]; then
-  echo "Pulling the db image..."
-  compose pull db
+  echo "Rebuilding the db image without cache..."
+  compose build --no-cache --pull db
 fi
 
 if [ "$SELECT_BACKEND" = true ]; then

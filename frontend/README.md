@@ -48,6 +48,8 @@ frontend/
 
 `e2e/` は Playwright のブラウザテストを置く。`playwright.config.ts` がテスト用の Vite サーバーを起動する。認証と Finance の画面導線をモック API で確認するケースは、Go API や PostgreSQL の結合試験とは別に扱う。実 API を含む Finance の確認には `../docs/runbooks/finance-mvp-local-verification.md` を使う。
 
+更新APIを呼ぶ共通境界は、毎回 `GET /api/auth/csrf` でtokenを取得して `X-CSRF-TOKEN` に付与する。tokenは保存せず、取得失敗時は更新APIを送らない。ログイン・登録は通信失敗をフォームに表示し、ログアウトは失敗時もclient sessionとFinance cacheを破棄して、HTTP 401以外ではserver側の終了未確認と再試行を案内する。登録passwordは8文字以上かつbcrypt上限の72 UTF-8 byte以内で、既存passwordでのログインには登録時の形式制約を適用しない。
+
 ## この段階での方針
 
 - `/` には Overview と Session を表示する

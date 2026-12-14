@@ -76,10 +76,10 @@ FrontendはAPI boundary、route、一覧・詳細の各UI状態、mask、金額�
 
 主な実装ファイル:
 
-- `backend/internal/finance/account.go`
-- `backend/internal/finance/account_repository.go`
-- `backend/internal/app/finance_accounts_test.go`
-- `backend/internal/platform/postgres/migrations/0004_finance_account_recent_index.sql`
+- `backend/finance/account.go`
+- `backend/finance/account_repository.go`
+- `backend/tests/feature/finance_accounts_test.go`
+- `backend/database/migrations/sql/0004_finance_account_recent_index.sql`
 - `frontend/src/features/finance/FinanceAccounts.tsx`
 - `frontend/src/features/finance/FinanceAccountDetail.tsx`
 - `frontend/src/features/finance/financeApi.ts`

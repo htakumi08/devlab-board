@@ -4,7 +4,7 @@
 
 この文書は、`devlab-board` で PostgreSQL を使う機能を追加するときの DB 設計メモである。
 
-現時点では旧アプリの DB 設計を引き継がず、必要になった実験機能からテーブルを追加する。
+既存のユーザーとFinanceデータを維持し、Laravel Goのマイグレーションでスキーマを更新する。
 
 対応する DBML は [db-design.dbml](./db-design.dbml) に置く。
 
@@ -14,7 +14,7 @@
 - 実環境では RDS for PostgreSQL を候補にする
 - 最初から広いスキーマを作らない
 - 1 実験機能 / 1 use case 単位でテーブルを追加する
-- API に公開する ID は、必要になった時点で `public_id` を検討する
+- ユーザー・口座・取引のAPI公開IDには `public_id` を使う
 - Finance Dashboard専用テーブルは `finance_` プレフィックスへ統一する
 - DBMLを論理・物理テーブル設計の正とし、migrationと同じ変更単位で更新する
 
@@ -25,8 +25,9 @@ DB 方針は PostgreSQL に統一する。ローカル開発では Docker Compos
 実装済み共有テーブル:
 
 - `users`
-- `sessions`
-- `schema_migrations`
+- `laravel_sessions`、`laravel_cache`、`laravel_cache_locks`
+- `sessions`（旧SCS互換用）
+- `migrations`、`schema_migrations`
 
 実装済みFinance Dashboard専用テーブル:
 
@@ -41,14 +42,10 @@ DBML上の将来候補（migration未実装）:
 
 ### 3.1 認証とセッション
 
-- `users` はログインユーザ本体を管理する
-- `sessions` はセッションライブラリ用の server-side session store として使う
-- セッション Cookie にはライブラリが発行するセッショントークンを入れる
-- ログイン中ユーザIDやロール判定に必要な最小情報は、ライブラリの session data に保存する
-- `sessions` には `users.id` への外部キーを置かず、SCS PostgreSQL store の標準形に合わせる
-- logout、session token renewal、期限切れ cleanup はセッションライブラリの責務に寄せる
-
-この方針では、`sessions` は業務テーブルではなくライブラリ管理テーブルとして扱う。ユーザー別のセッション一覧、全端末ログアウト、ログイン履歴、監査ログが必要になった場合は、`sessions` を直接拡張せず、別テーブルまたは custom session store を検討する。
+- `users` の内部IDで本人のデータを取得する。bcryptハッシュは従来の `password_hash` に保存し、Laravelがログイン成功時に必要に応じて再ハッシュする。
+- `laravel_sessions` はLaravelのdatabaseドライバーが使う。payloadは暗号化し、メタデータとして内部ユーザーID、IP、User-Agent、最終アクセス時刻を保存する。Redisを選ぶ場合もユーザーとFinanceはPostgreSQLに残る。
+- `laravel_cache` と `laravel_cache_locks` は認証レート制限を共有するDBキャッシュ用。
+- `sessions` は旧SCS版の切り戻し用に保持する。Laravelからの参照、更新、期限切れ削除は行わない。移行後の初回アクセスで再ログインが必要になる。
 
 ### 3.2 Finance残高概要
 
@@ -64,10 +61,10 @@ DBML上の将来候補（migration未実装）:
 
 ### 3.3 Migration
 
-- migrationは `backend/internal/platform/postgres/migrations/` の番号付きSQLを正とする
-- 適用済みversionとchecksumは共有基盤テーブル `schema_migrations` で管理する
-- 既存ローカル環境へは `CREATE TABLE IF NOT EXISTS` を含む初期migrationを安全に適用する
-- 現段階ではローカル学習環境との互換性のためAPI起動時に適用するが、AWS環境ではapplication起動とmigration jobを分離する
+- [database/migrations/migrations.go](../backend/database/migrations/migrations.go) の `All` をLaravelのCLIと `board:serve` で共有する。適用済みの名前とバッチ番号は `migrations` に保存する。
+- [旧SQL](../backend/database/migrations/sql) の0001〜0005は変更しない。初回は旧 `schema_migrations` のファイル名とSHA-256を照合し、既存DDLを再実行せずLaravelの履歴に登録する。新規DBでは同じSQLを適用し、両方の履歴を記録する。
+- `board:serve` は移行前後に旧履歴を検証し、チェックサム変更や取り込み済み履歴の欠落を検出した場合は起動を中止する。新規変更は `go run . make:migration` で生成するGoマイグレーションに追加する。
+- 現段階ではローカル学習環境との互換性のため `board:serve` 起動時に適用するが、AWS環境ではapplication起動とmigration jobを分離する
 - 適用済みmigrationの内容は変更せず、schema変更は新しいversionを追加する
 
 ## 4. Index方針
@@ -89,7 +86,7 @@ DBML上の将来候補（migration未実装）:
 - ユーザー別セッション管理
 - ログイン履歴と監査ログ
 - remember me
-- CSRF / CORS / Cookie 属性の確定
+- 旧セッション表の廃止時期とメタデータの保持期間
 
 これらは必要になった時点で、アプリ設計と AWS 構成への影響を見ながら追加する。
 
@@ -103,3 +100,4 @@ DBML上の将来候補（migration未実装）:
 | 2026-08-11 | Finance口座詳細の取引順とaccount別expression indexを追加 |
 | 2026-08-11 | user別取引indexをSlice 3Aのcursor paginationで再利用する方針を追記 |
 | 2026-08-11 | Slice 3B filter・両sortのquery plan確認とsynthetic fixture運用を反映 |
+| 2026-12-15 | Laravel Goのセッション・DBキャッシュを0005で追加し、標準Migratorに既存履歴を統合 |

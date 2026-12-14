@@ -80,6 +80,46 @@ describe("Finance Dashboard navigation", () => {
     mockedApiFetch.mockReset();
   });
 
+  // テスト内容: CSRF取得を含むログイン通信失敗をフォーム上で案内する。
+  // 必要な理由: 認証失敗を無言にせず、利用者が再試行できるようにするため。
+  test("shows an error when login fails before reaching the API", async () => {
+    mockedApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/auth/me") return jsonResponse({ error: { code: "unauthorized" } }, 401);
+      if (path === "/api/auth/login") throw new Error("CSRF unavailable");
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.type(await screen.findByRole("textbox", { name: "Email" }), "user@example.com");
+    await user.type(screen.getByLabelText("Password"), "Password01");
+    await user.click(screen.getAllByRole("button", { name: "Login" }).at(-1)!);
+
+    expect(await screen.findByText(/認証に失敗しました。通信状態を確認して/)).toBeInTheDocument();
+  });
+
+  // テスト内容: 登録はbcryptの72 byte上限を超えるpasswordを拒否し、loginでは拒否しない。
+  // 必要な理由: backendのhash制約を先に伝えつつ、既存アカウントの有効passwordを妨げないため。
+  test("applies the bcrypt byte limit only to registration", async () => {
+    mockedApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/auth/me") return jsonResponse({ error: { code: "unauthorized" } }, 401);
+      if (path === "/api/auth/login") return jsonResponse({ user: authenticatedUser });
+      if (path === "/api/dashboard") return jsonResponse({ cards: [] });
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.click(await screen.findByRole("button", { name: "Register" }));
+    await user.type(screen.getByRole("textbox", { name: "Email" }), "user@example.com");
+    await user.type(screen.getByLabelText("Password"), `Password01${"a".repeat(64)}`);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.getByText("パスワードは8文字以上72バイト以内で、英字、数字、大文字英字を含めてください。")).toBeInTheDocument();
+    expect(mockedApiFetch).not.toHaveBeenCalledWith("/api/auth/register", expect.anything());
+
+    await user.click(screen.getByRole("button", { name: "Login" }));
+    await user.click(screen.getAllByRole("button", { name: "Login" }).at(-1)!);
+    expect(await screen.findByRole("heading", { name: "開発状況ダッシュボード" })).toBeInTheDocument();
+  });
+
   // テスト内容: DevLabのサイドメニューからFinance専用画面へ移動できることを確認する。
   // 必要な理由: Finance機能の入口とレイアウト分離は、後続画面を追加する前提となるため。
   test("opens the Finance Dashboard from the DevLab sidebar", async () => {
@@ -296,6 +336,29 @@ describe("Finance Dashboard navigation", () => {
     expect(financeSignal).not.toBeNull();
     expect(financeSignal?.aborted).toBe(true);
     expect(queryClient.getQueriesData({ queryKey: financeQueryKeys.all })).toEqual([]);
+  });
+
+  // テスト内容: CSRF取得失敗時もログアウト扱いにし、認証状態とFinance cacheを破棄する。
+  // 必要な理由: logout押下後に機微cacheを残さず、server未確認の状態を利用者へ案内するため。
+  test("clears the client session when CSRF retrieval fails during logout", async () => {
+    mockedApiFetch.mockImplementation(async (path) => {
+      if (path === "/api/auth/me") return jsonResponse({ user: authenticatedUser });
+      if (path === "/api/dashboard") return jsonResponse({ cards: [] });
+      if (path === "/api/finance/summary") return jsonResponse({ summary: { accountCount: 0, balances: [], recentTransactions: [], asOf: null } });
+      if (path === "/api/auth/logout") throw new Error("CSRF unavailable");
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+    const queryClient = createAppQueryClient();
+    queryClient.setQueryData(financeQueryKeys.accounts(), { accounts: [financeAccount] });
+    renderApp("/finance-lab", queryClient);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Logout" }));
+
+    expect(await screen.findByRole("heading", { name: "ログイン" })).toBeInTheDocument();
+    expect(await screen.findByText(/サーバーでログアウトできたか確認できませんでした/)).toBeInTheDocument();
+    expect(queryClient.getQueriesData({ queryKey: financeQueryKeys.all })).toEqual([]);
+    expect(mockedApiFetch).toHaveBeenCalledTimes(4);
   });
 
   // テスト内容: 未認証のFinance直接アクセスで既存の認証画面を表示することを確認する。

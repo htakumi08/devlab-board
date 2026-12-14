@@ -25,6 +25,12 @@
         "y": 354
       },
       {
+        "name": "migrations",
+        "schemaName": "public",
+        "x": 1480,
+        "y": 354
+      },
+      {
         "name": "finance_accounts",
         "schemaName": "public",
         "x": 12,
@@ -53,6 +59,24 @@
         "schemaName": "public",
         "x": 500.7392578125,
         "y": 12
+      },
+      {
+        "name": "laravel_sessions",
+        "schemaName": "public",
+        "x": 12,
+        "y": 1300
+      },
+      {
+        "name": "laravel_cache",
+        "schemaName": "public",
+        "x": 522,
+        "y": 1300
+      },
+      {
+        "name": "laravel_cache_locks",
+        "schemaName": "public",
+        "x": 1032,
+        "y": 1300
       }
     ],
     "tableGroupCollapseStates": [],

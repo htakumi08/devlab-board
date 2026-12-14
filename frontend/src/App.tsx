@@ -50,7 +50,10 @@ export function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [message, setMessage] = useState("");
 
-  const passwordValid = useMemo(() => validatePassword(password), [password]);
+  const passwordValid = useMemo(
+    () => mode === "login" || validatePassword(password),
+    [mode, password],
+  );
   const emailValid = useMemo(() => validateEmail(email), [email]);
 
   useEffect(() => {
@@ -91,8 +94,8 @@ export function App() {
       setMessage("メールアドレスの形式で入力してください。");
       return;
     }
-    if (!passwordValid) {
-      setMessage("パスワードは8文字以上、英字、数字、大文字英字を含めてください。");
+    if (mode === "register" && !passwordValid) {
+      setMessage("パスワードは8文字以上72バイト以内で、英字、数字、大文字英字を含めてください。");
       return;
     }
 
@@ -111,6 +114,8 @@ export function App() {
       setUser(payload.user);
       setPassword("");
       await loadDashboard();
+    } catch {
+      setMessage("認証に失敗しました。通信状態を確認して、もう一度お試しください。");
     } finally {
       setIsSubmitting(false);
     }
@@ -118,13 +123,19 @@ export function App() {
 
   async function handleLogout() {
     setMessage("");
+    let logoutFailureMessage = "";
     try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok && response.status !== 401) {
+        logoutFailureMessage = "サーバーでログアウトできたか確認できませんでした。通信状態を確認して再度お試しください。";
+      }
     } catch {
-      // logout APIが失敗しても、client上のsessionと機微なFinance cacheは残さない。
+      logoutFailureMessage = "サーバーでログアウトできたか確認できませんでした。通信状態を確認して再度お試しください。";
     } finally {
+      // logoutの成否にかかわらず、clientのsessionと機微なFinance cacheを破棄する。
       clearSessionState();
     }
+    if (logoutFailureMessage) setMessage(logoutFailureMessage);
   }
 
   const clearSessionState = useCallback(() => {
@@ -209,13 +220,18 @@ export function App() {
               />
             </label>
 
-            <ul className="password-rules" aria-label="Password requirements">
-              <li className={password.length >= 8 ? "valid" : ""}>8文字以上</li>
-              <li className={/[A-Za-z]/.test(password) && /\d/.test(password) ? "valid" : ""}>
-                英字と数字を含む
-              </li>
-              <li className={/[A-Z]/.test(password) ? "valid" : ""}>大文字英字を含む</li>
-            </ul>
+            {mode === "register" && (
+              <ul className="password-rules" aria-label="Password requirements">
+                <li className={Array.from(password).length >= 8 ? "valid" : ""}>8文字以上</li>
+                <li className={new TextEncoder().encode(password).length <= 72 ? "valid" : ""}>
+                  bcrypt上限の72バイト以内
+                </li>
+                <li className={/[A-Za-z]/.test(password) && /\d/.test(password) ? "valid" : ""}>
+                  英字と数字を含む
+                </li>
+                <li className={/[A-Z]/.test(password) ? "valid" : ""}>大文字英字を含む</li>
+              </ul>
+            )}
 
             {message && <p className="form-message">{message}</p>}
 
@@ -398,7 +414,7 @@ function OverviewPage({ cards, onLogout, user }: OverviewPageProps) {
         <article className="panel" id="session">
           <div className="panel-header">
             <h3>Session</h3>
-            <span>scs</span>
+            <span>Laravel Go</span>
           </div>
           <div className="profile-row">
             <span>{user.name.slice(0, 1).toUpperCase()}</span>
@@ -415,7 +431,7 @@ function OverviewPage({ cards, onLogout, user }: OverviewPageProps) {
             <span>auth</span>
           </div>
           <ol className="task-list">
-            <li>CSRF token の導入方針を決める</li>
+            <li>セッションの有効期限を運用に合わせて見直す</li>
             <li>ECS Fargate + Redis の構成を設計する</li>
             <li>ログイン監査ログの要否を決める</li>
           </ol>
@@ -471,5 +487,9 @@ function validateEmail(value: string) {
 }
 
 function validatePassword(value: string) {
-  return value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value) && /[A-Z]/.test(value);
+  return Array.from(value).length >= 8
+    && new TextEncoder().encode(value).length <= 72
+    && /[A-Za-z]/.test(value)
+    && /\d/.test(value)
+    && /[A-Z]/.test(value);
 }

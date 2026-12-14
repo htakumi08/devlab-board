@@ -33,10 +33,51 @@ Table sessions {
   }
 
   Note: '''
-    【セッションストア】テーブル
-    net/http + セッションライブラリの server-side session store として使う。
-    SCS PostgreSQL store の標準形に合わせ、ログイン中ユーザIDは data に保存する。
-    期限切れ削除やログアウト時の破棄はセッションライブラリに委ねる。
+    旧SCS版の切り戻し用。Laravelはこのテーブルを使用しない。
+  '''
+}
+
+Table laravel_sessions {
+  id varchar(255) [pk]
+  user_id bigint
+  ip_address varchar(45)
+  user_agent text
+  payload text [not null, note: '暗号化セッション']
+  last_activity timestamptz [not null]
+
+  indexes {
+    user_id
+    last_activity
+  }
+}
+
+Table laravel_cache {
+  key varchar(255) [pk]
+  value text [not null]
+  expiration timestamptz [not null]
+
+  indexes {
+    expiration
+  }
+}
+
+Table laravel_cache_locks {
+  key varchar(255) [pk]
+  owner varchar(255) [not null]
+  expiration timestamptz [not null]
+
+  indexes {
+    expiration
+  }
+}
+
+Table migrations {
+  id integer [pk, increment]
+  migration varchar(255) [not null, note: 'Laravelに登録したmigration名']
+  batch integer [not null, note: '一括適用の番号']
+
+  Note: '''
+    Laravel GoのMigratorが管理する。旧SQL履歴も名前とチェックサムの検証後に取り込む。
   '''
 }
 
@@ -49,7 +90,7 @@ Table schema_migrations {
   Note: '''
     【Migration管理】テーブル
     DevLab BoardとFinance Dashboardが共有するDB基盤テーブル。
-    適用済みversionの再実行と変更を防止する。
+    旧SQL 0001〜0005の履歴を保持し、適用済みversionの再実行と変更を防止する。
   '''
 }
 

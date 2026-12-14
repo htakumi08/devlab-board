@@ -1,7 +1,7 @@
 ---
 title: Finance読み取りMVP ローカル検証Runbook
 status: implementation
-last_updated: 2026-08-11
+last_updated: 2026-12-15
 requirements: FR-AUTH-002, FR-AUTH-003, FR-AUTH-004, FR-AUTH-005, FR-TXN-004, FR-TXN-005, FR-TXN-006, FR-TXN-007
 ---
 
@@ -26,12 +26,12 @@ requirements: FR-AUTH-002, FR-AUTH-003, FR-AUTH-004, FR-AUTH-005, FR-TXN-004, FR
 
 Docker Compose上の既存ユーザーへ再現可能なsynthetic Financeデータを投入し、Overview、Accounts、Account Detail、Transactionsの共通smoke testを実行してから、fixture専用データだけを削除する。
 
-この手順はsynthetic data専用である。実在する氏名、メール、口座番号、取引、passwordをfixtureへ使用しない。seed commandは`APP_ENV=local|development|test`だけを許可し、productionではDB接続前に停止する。
+この手順はsynthetic data専用である。実在する氏名、メール、口座番号、取引、passwordをfixtureへ使用しない。seed commandは`APP_ENV=local|development|test`だけを許可し、productionではfixtureの変更を拒否する。
 
 ## 2. 前提
 
-- repository rootに`.env`があり、`docker compose up -d --build`が成功している。
-- migrationが適用済みである。seed commandも実行前にmigrationを確認する。
+- [初回設定](../../README.md)で`APP_KEY`を用意し、`docker compose up -d --build`が成功している。
+- `docker compose exec backend devlab-board-api migrate:status` で未適用のmigrationがないことを確認する。
 - primaryとsecondaryの2人のsmoke用ユーザーが既に登録済みである。2人ともこの検証専用とし、実在する利用者を使わない。
 - 2人の認証情報をGit、shell history、logへ残さない。
 - Slice 3Bの`GET /api/finance/categories`とTransactions filter APIが実装済みである。
@@ -74,7 +74,7 @@ do
   docker compose exec -T \
     -e FINANCE_SEED_USER_EMAIL="$finance_seed_email" \
     -e FINANCE_SEED_ACTION=apply \
-    backend go run ./cmd/finance-seed
+    backend devlab-board-api db:seed finance
 done
 unset finance_seed_email
 ```
@@ -83,7 +83,7 @@ unset finance_seed_email
 
 ## 5. 共通smoke testを実行する
 
-smoke commandはGo標準ライブラリのHTTP clientとprimary / secondaryで分離したcookie jarを使い、response body、email、password、session cookieを出力しない。全体を既定30秒で停止する。
+smoke commandは認証POSTごとにCSRFトークンを取得する。Go標準ライブラリのHTTP clientとprimary / secondaryで分離したcookie jarを使い、response body、email、password、session cookieを出力しない。全体を既定30秒で停止する。
 
 `FINANCE_SMOKE_API_URL`はHTTPSを指定する。平文HTTPを許可するのは`localhost`、`127.0.0.1`、`::1`だけであり、remote hostへ認証情報を平文送信しない。Docker Composeではbackend container自身の`http://localhost:8080`を使用する。
 
@@ -96,7 +96,7 @@ docker compose exec -T \
   -e FINANCE_SMOKE_SECONDARY_EMAIL \
   -e FINANCE_SMOKE_SECONDARY_PASSWORD \
   -e FINANCE_SMOKE_TIMEOUT=30s \
-  backend go run ./cmd/finance-smoke
+  backend devlab-board-api finance:smoke
 ```
 
 自動確認する公開contract:
@@ -125,7 +125,7 @@ do
   docker compose exec -T \
     -e FINANCE_SEED_USER_EMAIL="$finance_seed_email" \
     -e FINANCE_SEED_ACTION=clean \
-    backend go run ./cmd/finance-seed
+    backend devlab-board-api db:seed finance
 done
 unset finance_seed_email
 ```
@@ -136,7 +136,7 @@ unset finance_seed_email
 
 ```bash
 docker compose run --rm -e RUN_DB_TESTS=1 backend \
-  sh -c 'go test -count=1 ./internal/financeseed ./internal/financesmoke'
+  sh -c 'go test -count=1 ./database/seeders/financeseed ./commands/financesmoke'
 
 docker compose run --rm -e RUN_DB_TESTS=1 backend \
   sh -c 'go test -count=1 ./... && go vet ./...'
@@ -181,6 +181,7 @@ log確認、rollback、fixture準備方法はvariant固有runbookで補足し、
 | --- | --- |
 | 2026-08-11 | deterministic seed、共通smoke、cleanup、MVP受け入れマトリクスの初版を作成 |
 | 2026-08-11 | 2ユーザーownership、response semantics、remote API HTTPS制約を共通smokeへ追加 |
+| 2026-12-15 | Laravel Goの初回設定とCSRFを反映 |
 
 ## 12. 要確認・ヒアリング項目
 
